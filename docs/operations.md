@@ -38,5 +38,7 @@ validation) into `policy.json`. Stop, run and restart are files dropped in `cont
 minute is dropped, never acted on late. Every change is in `audit.jsonl` with `"source": "page"`.
 
 ## Running it
-`tmux new -s dex`, then `caffeinate -i make run`. Code changes load only on a restart (tmux does not reload code or restart a crashed bot).
+In the background: `make start` (detached tmux session `dex`: window `bot` with caffeinate, window `dashboard` serving the Dex page at http://127.0.0.1:8787), `make attach` to watch, `make stop` to stop (refuses while a review runs).
+
+In the foreground: `tmux new -s dex`, then `caffeinate -i make run`. Code changes load only on a restart (tmux does not reload code or restart a crashed bot).
 **Do not restart while a review runs: it kills it** (check `pgrep -fl 'claude.* -p'` first). A killed review leaves nothing posted; send the link again with `force`.
