@@ -2,7 +2,7 @@
 #   make setup    first time on a machine
 #   make doctor   what is ready and what is still yours to do
 #   make run      start the bot
-.PHONY: help setup venv files skills skills-update doctor run test
+.PHONY: help setup venv files skills skills-update doctor run start stop attach test
 
 PY := .venv/bin/python
 
@@ -12,6 +12,9 @@ help:
 	@echo "make skills-update  reinstall those skills from SKILLS_REF"
 	@echo "make doctor         check gh, claude, config and skills; says what is left to do"
 	@echo "make run            start the bot"
+	@echo "make start          start the bot and the dashboard in the background (detached tmux session 'dex')"
+	@echo "make stop           stop it (refuses while a review runs)"
+	@echo "make attach         watch the background bot (detach with Ctrl-b d)"
 	@echo "make test           unit tests (no network, no cost)"
 
 venv: .venv/.stamp
@@ -48,6 +51,19 @@ doctor: venv
 
 run: venv
 	$(PY) -u bot.py
+
+start: venv
+	@if tmux has-session -t dex 2>/dev/null; then echo "bot already running (tmux session 'dex')"; \
+	else tmux new -d -s dex -n bot 'caffeinate -i $(MAKE) run' && echo "bot started in tmux session 'dex'"; fi
+	@if tmux list-windows -t dex -F '#W' | grep -qx dashboard; then echo "dashboard already running"; \
+	else tmux new-window -d -t dex -n dashboard 'bin/dexctl serve' && echo "dashboard started: http://127.0.0.1:8787"; fi
+
+stop:
+	@if pgrep -f 'claude.* -p' >/dev/null; then echo "a review is running: it would be killed. Stop it first, or: tmux kill-session -t dex"; exit 1; fi
+	@tmux kill-session -t dex 2>/dev/null && echo "stopped" || echo "not running"
+
+attach:
+	@tmux attach -t dex
 
 test: venv
 	@fail=0; for t in tests/test_*.py; do if $(PY) $$t >/dev/null 2>&1; then echo "ok      $$t"; else echo "FAILED  $$t"; fail=1; fi; done; exit $$fail
