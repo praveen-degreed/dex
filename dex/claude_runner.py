@@ -84,5 +84,5 @@ def run_claude(args, cwd, env, raw_path, err_path, key=None, timeout=None, stop_
         said = " ".join(str(x) for x in ((result or {}).get("result"), (result or {}).get("error"), tail) if x)  # a limit message is in the result text
         if LIMIT.search(said):
             raise UsageLimit(said[:600], limit_reset(said))
-        raise RuntimeError(f"claude exited {proc.returncode}" + (f": {tail}" if tail else ""))
+        raise RuntimeError(f"claude exited {proc.returncode}" + (f": {said[:400]}" if said else ""))
     return result
