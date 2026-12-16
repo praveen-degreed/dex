@@ -84,6 +84,7 @@ class Runner(unittest.TestCase):
         with self.assertRaises(UsageLimit): self.run_("limit3")
         with self.assertRaises(RuntimeError) as c: self.run_("boom")
         self.assertNotIsInstance(c.exception, UsageLimit)
+        self.assertIn("something else broke", str(c.exception), "the reason in the result is kept in the error, not lost")
     def test_success_and_progress(self):
         state.jobs.clear(); state.new_job("k", url="u", sha="abcdef1234", repo="r")
         self.assertEqual(self.run_("ok", key="k")["result"], "OK"); self.assertEqual(state.jobs["k"]["activity"], "planning the review")
