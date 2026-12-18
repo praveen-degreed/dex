@@ -33,6 +33,11 @@ A PR above 50 files or 3000 changed lines is not run straight away. Dex asks the
 - Only the requester or the owner can answer; an unanswered question is forgotten after a day; the owner's `force` skips the question.
 - Limits: `bin/dexctl cap big-pr <files> [lines]`, `off` or `default` (`dexctl show` prints them). A fully reviewed huge PR is expensive; `dexctl cap job-usd review N` still caps one review.
 
+## Re-reviewing after new commits
+When a PR gets new commits after Dex reviewed it, the next review is told which commit it reviewed last (found from Dex's own submitted review on GitHub) and to start from
+`git diff <that commit>..<head>`: it says which earlier comments are now fixed and which still stand, and does not repeat the fixed ones. The verdict still covers the whole PR.
+It falls back to a normal full review when there is no earlier review, the earlier commit was force-pushed or rebased away, or the run is an explicit re-run or a confirmed big PR.
+
 ## When a review is not approved
 The skill approves only a complete review. Common reasons for a comment-only review: a reviewer ran out of turns, a step was denied, the PR is your own
 (GitHub does not allow approving it), or the review ran without its agents. Look at the posted `Not verified` section, then at the kept log in

@@ -1,5 +1,5 @@
 import _env  # noqa: F401  (must come first)
-import json, os, re, tempfile, time, unittest
+import json, os, re, subprocess, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -349,6 +349,29 @@ class Answer(Base):
         self.slack.posts.clear(); self.result = RuntimeError("boom"); self.go(); self.assertIn("couldn't answer", self.slack.texts()[0]); self.assertEqual(self.slack.posts[1]["channel"], OWNER)
         self.assertEqual(json.loads((self.tmp / "audit.jsonl").read_text().splitlines()[-1])["decision"], "failed"); self.assertNotIn(("C1", "T"), state.qa_active)
 
+class IncrementalReview(unittest.TestCase):
+    def test_the_prompt_names_the_earlier_commit_only_when_there_is_one(self):
+        old, new = "1" * 40, "2" * 40
+        p = reviews.prompt("/review-prs", U4626, new, True, "/t", since=old); self.assertIn(f"already reviewed at {old[:7]}", p); self.assertIn(f"git diff {old}..{new}", p); self.assertIn("whole PR", p)
+        self.assertNotIn("already reviewed at", reviews.prompt("/review-prs", U4626, new, True, "/t"))
+    def test_previous_review_is_used_only_when_it_is_in_this_heads_history(self):
+        repo = tempfile.mkdtemp(); g = lambda *a: subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q"); g("config", "user.email", "t@x"); g("config", "user.name", "t")
+        commit = lambda m: (g("commit", "-q", "--allow-empty", "-m", m), g("rev-parse", "HEAD"))[1]
+        a, b = commit("a"), commit("b"); g("checkout", "-q", "-b", "other", a); c = commit("c")  # c is not a descendant of b
+        with mock.patch("dex.github.last_review_commit", return_value=a) as last:
+            self.assertEqual(reviews.previous_review(repo, FE, "1", b), a); last.assert_called_with(FE, "1", b)
+        with mock.patch("dex.github.last_review_commit", return_value=b): self.assertIsNone(reviews.previous_review(repo, FE, "1", c), "force-pushed away: full review")
+        with mock.patch("dex.github.last_review_commit", return_value="f" * 40): self.assertIsNone(reviews.previous_review(repo, FE, "1", b), "commit not in the clone: full review")
+        with mock.patch("dex.github.last_review_commit", return_value=None): self.assertIsNone(reviews.previous_review(repo, FE, "1", b), "never reviewed")
+    def test_last_review_commit_picks_my_newest_submitted_review_on_another_commit(self):
+        me = SimpleNamespace(stdout="me\n"); rv = lambda u, sha, st="COMMENTED": {"user": {"login": u}, "commit_id": sha, "state": st}
+        reviews_ = [rv("me", "a" * 40), rv("other", "b" * 40), rv("me", "c" * 40, "PENDING"), rv("me", "d" * 40), rv("me", "e" * 40)]
+        with mock.patch("dex.github.subprocess.run", return_value=me), mock.patch("dex.github.gh_json", return_value=reviews_):
+            self.assertEqual(reviews.github.last_review_commit(FE, "1", "e" * 40), "d" * 40, "skips the current head, other users and pending reviews")
+            self.assertEqual(reviews.github.last_review_commit(FE, "1", "z" * 40), "e" * 40)
+        with mock.patch("dex.github.subprocess.run", return_value=me), mock.patch("dex.github.gh_json", side_effect=RuntimeError("x")): self.assertIsNone(reviews.github.last_review_commit(FE, "1", "z"))
+
 class RunReview(Base):
     def setUp(self):
         super().setUp(); mock.patch.stopall(); self.addCleanup(mock.patch.stopall); su.client = self.slack; services.policy = Policy(self.tmp, OWNER); state.limit_hits.clear(); self.addCleanup(state.limit_hits.clear)
@@ -369,6 +392,15 @@ class RunReview(Base):
         a = self.captured["args"]; allowed = a[a.index("--allowedTools") + 1]; self.assertIn("gh pr review", allowed); self.assertIn("Edit(//", allowed); self.assertTrue(self.captured["env"]["TMPDIR"].endswith("/"))
         self.assertNotIn(self.key, state.inflight); self.assertFalse((config.TMPS / f"acme_web-4626-{'a' * 7}").exists(), "private temp dir removed")
         self.assertEqual(json.loads((self.tmp / "audit.jsonl").read_text().splitlines()[-1])["decision"], "done")
+    def test_a_new_commit_after_a_review_tells_the_skill_what_changed_and_a_rerun_does_not(self):
+        self.posted.return_value = ("COMMENTED", "L"); old = "9" * 40
+        with mock.patch.object(reviews, "previous_review", return_value=old) as prev:
+            self.go(); self.assertIn(f"git diff {old}..{'a' * 40}", self.captured["args"][2]); prev.assert_called_once_with(config.REPOS[FE]["clone"], FE, "4626", "a" * 40)
+            self.assertEqual(json.loads((self.tmp / "audit.jsonl").read_text().splitlines()[-1])["since"], "9" * 7)
+        for flag in ("rerun", "confirmed_big"):
+            with mock.patch.object(reviews, "previous_review", return_value=old) as prev:
+                state.inflight.add(self.key); reviews.review(U4626, FE, "4626", "a" * 40, self.key, {**config.REPOS[FE], flag: True}, "C1", "T", "M", "U1", False)
+                prev.assert_not_called(); self.assertNotIn("already reviewed at", self.captured["args"][2], f"{flag} is a full review")
     def test_the_job_cap_is_passed_and_exceeding_it_stops_cleanly(self):
         self.set_policy({"max_job_usd": {"review": 4}}); state.jobs[self.key]["tokens"] = {"fresh": 100, "cache_read": 2000, "output": 30}; self.result = BudgetExceeded(5.1); self.go()
         a = self.captured["args"]; self.assertEqual(a[a.index("--max-budget-usd") + 1], "4")
