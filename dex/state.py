@@ -4,13 +4,31 @@ All of it is in memory except `seen` (claimed PR@commit pairs), which is saved s
 Always take `lock` before touching these structures.
 """
 import json
+import logging
 import threading
 import time
 
 from . import config
 
+log = logging.getLogger("dex")
 lock = threading.Lock()
-seen = set(json.loads(config.STATE.read_text())) if config.STATE.exists() else set()
+
+
+def _load_seen():
+    """The saved claims. A file that cannot be read (half-written by an older version, edited by hand) is set aside as
+    state.json.corrupt and the bot starts with no claims, instead of failing to start."""
+    if not config.STATE.exists():
+        return set()
+    try:
+        return set(json.loads(config.STATE.read_text()))
+    except (OSError, ValueError, TypeError):
+        aside = config.STATE.with_name(config.STATE.name + ".corrupt")
+        config.STATE.replace(aside)
+        log.warning("%s was unreadable; moved to %s and starting with no claimed reviews", config.STATE, aside.name)
+        return set()
+
+
+seen = _load_seen()
 inflight = set()      # review keys currently queued or running
 jobs = {}             # review key -> progress record (url, sha, repo, status, steps, activity, ...)
 threads = {}          # (channel, thread_ts) -> review key, for review threads
@@ -26,20 +44,27 @@ msg_usage = {}        # job key -> {message id: (fresh input, cache read, output
 usage_adjust = {}     # job key -> tokens the stream under-reported, added once the final usage is known
 
 
+def _save_seen():
+    """Write the claims atomically (temp file, then rename): a crash or kill mid-write never leaves a half file. Call with `lock` held."""
+    tmp = config.STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(sorted(seen)))
+    tmp.replace(config.STATE)
+
+
 def claim(key, force):
     """Atomically claim a PR@sha. Returns False if already reviewed (and not forced)."""
     with lock:
         if key in seen and not force:
             return False
         seen.add(key)
-        config.STATE.write_text(json.dumps(sorted(seen)))
+        _save_seen()
         return True
 
 
 def release(key):
     with lock:
         seen.discard(key)
-        config.STATE.write_text(json.dumps(sorted(seen)))
+        _save_seen()
 
 
 def handled_before(channel, ts):

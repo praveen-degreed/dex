@@ -51,6 +51,16 @@ class Progress(unittest.TestCase):
         state.reconcile("t", None); state.reconcile("nope", {"output_tokens": 9}); state.finish_job("t"); self.assertNotIn("t", state.usage_adjust); state.jobs.clear()
 
 class State(unittest.TestCase):
+    def test_claims_are_saved_atomically_and_a_corrupt_file_does_not_stop_startup(self):
+        state.claim("r#2@b", False); self.assertFalse(config.STATE.with_suffix(".tmp").exists(), "no temp file is left behind")
+        self.assertEqual(json.loads(config.STATE.read_text()), sorted(state.seen))
+        with mock.patch.object(Path, "replace", side_effect=OSError("killed")):
+            with self.assertRaises(OSError): state.claim("r#3@c", False)
+        state.seen.discard("r#3@c")
+        self.assertIn("r#2@b", json.loads(config.STATE.read_text()), "a failed save leaves the previous file whole")
+        config.STATE.write_text('["r#2@b", "r#'); self.assertEqual(state._load_seen(), set(), "half a file: start empty")
+        self.assertTrue(config.STATE.with_name("state.json.corrupt").exists() and not config.STATE.exists(), "the bad file is kept for inspection")
+        config.STATE.write_text(json.dumps(sorted(state.seen)))
     def test_claim_release_dedupe_and_stop(self):
         self.assertTrue(state.claim("r#1@a", False)); self.assertFalse(state.claim("r#1@a", False)); self.assertTrue(state.claim("r#1@a", True))
         state.release("r#1@a"); self.assertTrue(state.claim("r#1@a", False))
