@@ -52,6 +52,18 @@ def review_at(repo, number, sha):
     return (mine[-1].get("state", ""), mine[-1].get("html_url", "")) if mine else None
 
 
+def last_review_commit(repo, number, exclude):
+    """Full sha of the commit the newest submitted review by the gh user was made on, ignoring reviews on `exclude`; None if there is none."""
+    try:
+        me = subprocess.run(["gh", "api", "user", "-q", ".login"], capture_output=True, text=True).stdout.strip()
+        reviews = gh_json(["api", f"repos/{repo}/pulls/{number}/reviews?per_page=100"])
+    except Exception:
+        return None
+    mine = [r.get("commit_id") for r in reviews
+            if (r.get("user") or {}).get("login") == me and r.get("state") != "PENDING" and r.get("commit_id") and r["commit_id"] != exclude]
+    return mine[-1] if mine else None
+
+
 def posted_review(repo, number, since):
     """(state, url) of the newest review by the gh user on the PR submitted since `since`, else None."""
     try:
