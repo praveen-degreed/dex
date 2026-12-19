@@ -465,6 +465,7 @@ function renderJobs() {
         h("div", { style: "flex:999 1 360px;min-width:0;display:flex;flex-direction:column;gap:6px" },
           h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, h("span", { class: "pill", style: "background:" + stCol[0] + ";color:" + stCol[1] }, h("span", { class: "dot" + (isLive ? " live" : ""), style: "background:" + stCol[1] }), isLive ? j.status : outcomeOf(j)), j.url ? h("span", { class: "mono mut small" }, j.url.replace("https://github.com/", "") + (j.sha ? " @" + j.sha : "")) : null),
           h("h2", { style: "margin:0;font-size:22px;font-weight:600;letter-spacing:-.02em" }, jobTitle(j)),
+          j.summary ? h("div", { class: "small", style: "max-width:70ch" }, h("b", {}, "Why " + (j.outcome || "this result") + ": "), j.summary) : null,
           h("div", { class: "mut small" }, "asked by " + nameOf(j.user) + (j.started_at ? " · started " + clock(j.started_at) : "") + (j.finished_at ? " · finished " + clock(j.finished_at) : ""))),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
           j.url ? h("a", { class: "btn ghost", href: j.url, target: "_blank", rel: "noopener noreferrer" }, "PR ↗") : null,
