@@ -44,9 +44,8 @@ def prompt(skill, url, sha, post, tmp=None, confirmed_big=False, rerun=False, si
     else:
         mode = ("DRAFT MODE: do NOT post anything to GitHub (no comments, reviews, approvals). Output the complete "
                 "review as Markdown (category scoreboard, things to address, final verdict line), with no preamble.")
-    mode += (" If you do not approve (for example the risk tier is high or medium, or the change falls in a category that needs a human), "
-             "the review body MUST say so plainly near the top: state the risk tier or category that blocked approval, and ask for a human approver "
-             "to review and approve it. ")
+    mode += (" Do not write about approving in the first person (no \"I am not approving\"): the review is automated but posted under a person's login. "
+             "If you do not approve, just leave it unapproved and let the Risk line (tier and the paths that fired) say why. ")
     number = url.rstrip("/").rsplit("/", 1)[-1]
     head = skill.format(number=number, url=url) if "{" in skill else f"{skill} {url}"  # a skill string may carry its own arguments
     return (
@@ -343,7 +342,7 @@ def review(url, repo, number, sha, key, cfg, channel, thread_ts, msg_ts, user, i
             skill_verdict = verdict
             if count_agent_calls(raw) == 0:  # nothing was reviewed by an agent: post nothing to GitHub, only tell the requester here
                 verdict = "skip"
-            note = " Not auto-approved: a human approver is needed to approve this PR." if verdict in ("comment", "request_changes") else ""
+            note = ""
             flags = {"approve": "--approve", "request_changes": "--request-changes", "comment": "--comment"}
             body_file = tmp / "review-body.md"
             body_file.write_text(body[:60000] + f"\n\n---\n:robot: AI-assisted review (`{cfg['skill'].split()[0].lstrip('/')}`), posted by Dex with the skill's decision: "
