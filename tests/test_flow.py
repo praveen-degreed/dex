@@ -240,10 +240,9 @@ class DotNetRepo(StartReview):
         self.assertEqual(self.pool.submit.call_args[0][6]["skill"], "/dg-maestro-review {number}")
         self.pool.reset_mock(); state.seen.clear(); state.inflight.clear(); self.paths.return_value = ["trunk/Acme.Core/Orders/OrderService.cs"]; self.go(UNET, force=True)
         self.assertEqual(self.pool.submit.call_args[0][6]["skill"], "/dg-pr-review {number} --analysis-only")
-    def test_a_pr_that_changes_claude_files_is_refused_unless_the_owner_forces_it(self):
+    def test_a_pr_that_changes_claude_files_is_reviewed_with_a_trusted_claude_dir_without_force(self):
         self.paths.return_value = ["trunk/a.cs", ".claude/skills/dg-pr-review/SKILL.md"]; self.go(UNET)
-        self.assertIn("under `.claude/`", self.slack.texts()[0]); self.pool.submit.assert_not_called(); self.assertNotIn(f"{NET}#57415@{'a' * 40}", state.seen)
-        self.go(UNET, user=OWNER, force=True); self.pool.submit.assert_called_once()
+        self.pool.submit.assert_called_once(); self.assertTrue(self.pool.submit.call_args[0][6]["trusted_claude"])
     def test_repos_without_those_settings_are_untouched(self):
         self.go(U4626); self.paths.assert_not_called(); self.assertEqual(self.pool.submit.call_args[0][6], config.REPOS[FE])
 

@@ -221,13 +221,9 @@ def start_review(channel, thread_ts, msg_ts, user, match, force, confirmed=False
             paths = github.pr_paths(url)
         except RuntimeError as err:
             return su.dm(config.OWNER, f"Could not read the files of {url}: {err}")
-        if any(p.startswith(".claude/") for p in paths) and not (force and user == config.OWNER):
-            services.policy.audit(user=user, capability="review", channel=channel, thread=thread_ts, pr=url, decision="refused_claude_dir")
-            return su.reply(channel, thread_ts, f"{url} changes files under `.claude/` (skills, agents or hooks). This repo's review skills come from the PR "
-                                                "itself, so a PR could rewrite its own reviewer; I won't run them. The owner can force it, or review it by hand.")
         cfg = {**cfg, "skill": choose_skill(cfg, paths)}
         if any(p.startswith(".claude/") for p in paths):
-            cfg["trusted_claude"] = True  # forced by the owner: the run gets .claude/ from the default branch, not from the PR
+            cfg["trusted_claude"] = True  # any PR can be reviewed: the run gets .claude/ from the default branch, never from the PR (risk-tier rates it high, so a human approves)
     files_lim, lines_lim = services.policy.big_pr()
     changed = info.get("additions", 0) + info.get("deletions", 0)
     is_big = bool((files_lim and info.get("files", 0) > files_lim) or (lines_lim and changed > lines_lim))

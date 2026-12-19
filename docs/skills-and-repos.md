@@ -33,7 +33,7 @@ with the skill's decision**. The skill ends its review with `DEX_VERDICT: approv
 - `skip` means nothing was reviewed. If no review agent ran, or the verdict is `skip`, **nothing is posted to GitHub**: Dex only tells the requester in the thread.
 - Draft PRs are reviewed like any other. On the poster's own PR Dex falls back to a comment (GitHub does not allow approving your own).
 - A skill string may carry `{number}` / `{url}`. The older `"maestro_skill"` / `"maestro_paths"` keys (routing done by Dex itself) still work for repos without such a skill.
-- A PR that changes anything under `.claude/` is refused (the skills come from the PR itself, so it could rewrite its own reviewer); the owner can force it, and a forced run gets `.claude/` from the default branch (the PR's own `.claude/` files are neither run nor reviewed; a human reads those).
+- A PR that changes anything under `.claude/` is reviewed like any other: the run takes `.claude/` from the default branch (the PR's own `.claude/` files are neither run nor reviewed; a human reads those), and the risk tier rates it `high`, so it is never approved automatically and the comment asks a human approver.
 - Not benchmarked yet: the first real run of each skill is the test. A large monolith (tens of thousands of files) makes the review worktree slow to create.
 
 See `repos_extra.example.json`.
